@@ -334,9 +334,20 @@ bool updateBoardIPAC (json_object *jobj, ulboard *board)
       if (barray != NULL)
       {
         updatePre2015IPAC2Board (jobj, barray);
-        result = writeIPACSeriesUSB(barray, IPAC_SIZE_PRE_2015,
-                                    IPAC_VENDOR_PRE_2015, IPAC_PRODUCT_PRE_2015,
-                                    IPAC_INTERFACE, 0, true);
+
+        if (is2013BoardPresent())
+        {
+          /* Same 96-byte data layout as the pre-2015 board (after its 4-byte HID header),
+             sent with the WinIPAC 2.00 vendor protocol */
+          log_info ("Found d209:0301/0311 (2013) I-PAC board, using vendor protocol...");
+          result = writeIPAC2013USB(&barray[4], IPAC_2013_NKEYS_IPAC2);
+        }
+        else
+        {
+          result = writeIPACSeriesUSB(barray, IPAC_SIZE_PRE_2015,
+                                      IPAC_VENDOR_PRE_2015, IPAC_PRODUCT_PRE_2015,
+                                      IPAC_INTERFACE, 0, true);
+        }
         free(barray);
       }
     }
@@ -641,3 +652,149 @@ void update2015JPACBoard (json_object *jobj, unsigned char* barray)
   populateMacrosPosition(JPAC_BOARD, macros, &barray[3]);
 }
 
+
+/*
+ * ---------------------------------------------------------------------------
+ * 2013-era I-PAC boards: USB d209:0301 / d209:0311
+ *
+ * Protocol recovered from WinIPAC 2.00.0008 (libusb0 path, functions at
+ * 0x526410/0x526520/0x5268e0/0x526c20 in that binary):
+ *
+ *   start : ctrl OUT bmRequestType 0x43, bRequest 0xE9, wValue 1, no data
+ *   block : ctrl OUT 0x43, 0xEB, wValue 0, 32 bytes            (x3: 0,32,64)
+ *           ctrl IN  0xC3, 0xEA, wValue 1, 1 byte -> must read 0x01
+ *   finish: ctrl OUT 0x43, 0xE9, wValue 0, no data
+ *
+ * Payload (96 bytes), from WinIPAC's array builder at 0x527400:
+ *   [0]          shift key position code (0 -> 0xFF)
+ *   [1..N]       key codes (PS/2 set 2)
+ *   [N+1]        checksum = sum([0..N]) & 0xFF
+ *   [N+2]        control flags (bit0 = P3/P4 half, bit2 = option) -> 0 for I-PAC2
+ *   [N+3..N+18]  4 macros x 4 keys
+ *   rest         0
+ * This matches umtool's pre-2015 layout (checksum @61, control @62, macros @63
+ * for I-PAC2 => N = 60).
+ *
+ * Set UMTOOL_DRYRUN=1 to print the payload without touching the board.
+ * ---------------------------------------------------------------------------
+ */
+#define IPAC2013_TIMEOUT 1000
+
+static libusb_device_handle* open2013Board (libusb_context *ctx)
+{
+  libusb_device_handle *h = libusb_open_device_with_vid_pid(ctx, IPAC_VENDOR_2013, IPAC_PRODUCT_2013_A);
+  if (!h)
+    h = libusb_open_device_with_vid_pid(ctx, IPAC_VENDOR_2013, IPAC_PRODUCT_2013_B);
+  return h;
+}
+
+bool is2013BoardPresent (void)
+{
+  libusb_context *ctx = NULL;
+  libusb_device_handle *h = NULL;
+  bool found = false;
+
+  if (getenv("UMTOOL_DRYRUN"))
+    return true;
+
+  if (libusb_init(&ctx) < 0)
+    return false;
+  h = open2013Board(ctx);
+  if (h)
+  {
+    found = true;
+    libusb_close(h);
+  }
+  libusb_exit(ctx);
+  return found;
+}
+
+bool writeIPAC2013USB (unsigned char* payload, int nkeys)
+{
+  libusb_context *ctx = NULL;
+  libusb_device_handle *h = NULL;
+  unsigned char block[IPAC_2013_BLOCK];
+  unsigned char status = 0;
+  unsigned int sum = 0;
+  bool result = false;
+  int ret, i, off;
+
+  /* Shift key: WinIPAC sends 0xFF when none is set */
+  if (payload[0] == 0x00)
+    payload[0] = 0xFF;
+
+  /* Checksum and control byte */
+  for (i = 0; i <= nkeys; i++)
+    sum += payload[i];
+  payload[nkeys + 1] = (unsigned char)(sum & 0xFF);
+  payload[nkeys + 2] = 0x00;
+
+  for (off = 0; off < IPAC_2013_PAYLOAD; off += 16)
+  {
+    printf("%02x:", off);
+    for (i = 0; i < 16; i++)
+      printf(" %02x", payload[off + i]);
+    printf("\n");
+  }
+
+  if (getenv("UMTOOL_DRYRUN"))
+  {
+    log_info("UMTOOL_DRYRUN set - payload not written.");
+    return true;
+  }
+
+  if (libusb_init(&ctx) < 0)
+  {
+    log_err("libusb_init failed.");
+    return false;
+  }
+
+  h = open2013Board(ctx);
+  if (!h)
+  {
+    log_err("Unable to open d209:0301/0311 device (permissions? udev rule?).");
+    goto out;
+  }
+
+  ret = libusb_control_transfer(h, 0x43, 0xE9, 1, 0, NULL, 0, IPAC2013_TIMEOUT);
+  if (ret < 0)
+  {
+    log_err("Start download failed: %s", libusb_error_name(ret));
+    goto out;
+  }
+
+  for (off = 0; off < IPAC_2013_PAYLOAD; off += IPAC_2013_BLOCK)
+  {
+    memcpy(block, &payload[off], IPAC_2013_BLOCK);
+    ret = libusb_control_transfer(h, 0x43, 0xEB, 0, 0, block, IPAC_2013_BLOCK, IPAC2013_TIMEOUT);
+    if (ret != IPAC_2013_BLOCK)
+    {
+      log_err("Block @%d write failed: %d", off, ret);
+      goto out;
+    }
+
+    status = 0;
+    ret = libusb_control_transfer(h, 0xC3, 0xEA, 1, 0, &status, 1, IPAC2013_TIMEOUT);
+    if (ret != 1 || status != 0x01)
+    {
+      log_err("Block @%d not acknowledged (ret=%d status=0x%02x)", off, ret, status);
+      goto out;
+    }
+  }
+
+  ret = libusb_control_transfer(h, 0x43, 0xE9, 0, 0, NULL, 0, IPAC2013_TIMEOUT);
+  if (ret < 0)
+  {
+    log_err("Finish download failed: %s", libusb_error_name(ret));
+    goto out;
+  }
+
+  log_info("2013 I-PAC board programmed.");
+  result = true;
+
+out:
+  if (h)
+    libusb_close(h);
+  libusb_exit(ctx);
+  return result;
+}
