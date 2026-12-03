@@ -28,6 +28,17 @@ extern "C" {
 #define IPAC_SIZE_PRE_2015    100
 #define IPAC_INTERFACE        2
 
+/* 2013-era I-PAC boards (WinIPAC 2.00 "new USB driver") - vendor control protocol */
+#define IPAC_VENDOR_2013      0xD209
+#define IPAC_PRODUCT_2013_A   0x0301
+#define IPAC_PRODUCT_2013_B   0x0311
+#define IPAC_2013_PAYLOAD     96    /* 3 x 32-byte blocks */
+#define IPAC_2013_BLOCK       32
+#define IPAC_2013_NKEYS_IPAC2 60    /* keys before checksum (I-PAC2: 32 normal + 28 shifted) */
+
+bool writeIPAC2013USB (unsigned char* payload, int nkeys);
+bool is2013BoardPresent (void);
+
 typedef struct json_object json_object;
 typedef struct ulboard ulboard;
 
