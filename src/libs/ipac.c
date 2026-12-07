@@ -339,7 +339,7 @@ bool updateBoardIPAC (json_object *jobj, ulboard *board)
         {
           /* Same 96-byte data layout as the pre-2015 board (after its 4-byte HID header),
              sent with the WinIPAC 2.00 vendor protocol */
-          log_info ("Found d209:0301/0311 (2013) I-PAC board, using vendor protocol...");
+          log_info ("Found d209:0301 (2013) I-PAC 2 board, using vendor protocol...");
           result = writeIPAC2013USB(&barray[4], IPAC_2013_NKEYS_IPAC2);
         }
         else
@@ -655,7 +655,11 @@ void update2015JPACBoard (json_object *jobj, unsigned char* barray)
 
 /*
  * ---------------------------------------------------------------------------
- * 2013-era I-PAC boards: USB d209:0301 / d209:0311
+ * 2013-era I-PAC 2 boards: USB d209:0301
+ *
+ * Note: WinIPAC 2.00.0008 also probes d209:0311 before 0301 using the same
+ * code path. The board behind 0311 is unidentified and untested, so it is not
+ * matched here.
  *
  * Protocol recovered from WinIPAC 2.00.0008 (libusb0 path, functions at
  * 0x526410/0x526520/0x5268e0/0x526c20 in that binary):
@@ -682,10 +686,7 @@ void update2015JPACBoard (json_object *jobj, unsigned char* barray)
 
 static libusb_device_handle* open2013Board (libusb_context *ctx)
 {
-  libusb_device_handle *h = libusb_open_device_with_vid_pid(ctx, IPAC_VENDOR_2013, IPAC_PRODUCT_2013_A);
-  if (!h)
-    h = libusb_open_device_with_vid_pid(ctx, IPAC_VENDOR_2013, IPAC_PRODUCT_2013_B);
-  return h;
+  return libusb_open_device_with_vid_pid(ctx, IPAC_VENDOR_2013, IPAC_2_PRODUCT_2013);
 }
 
 bool is2013BoardPresent (void)
@@ -752,7 +753,7 @@ bool writeIPAC2013USB (unsigned char* payload, int nkeys)
   h = open2013Board(ctx);
   if (!h)
   {
-    log_err("Unable to open d209:0301/0311 device (permissions? udev rule?).");
+    log_err("Unable to open d209:0301 device (permissions? udev rule?).");
     goto out;
   }
 

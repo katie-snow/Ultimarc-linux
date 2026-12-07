@@ -8,7 +8,7 @@ This utility will configure the following Ultimarc boards; ServoStik, PACDrive, 
 
 This library and command line utility support 2012 through 2015 boards.  If you need support for older Ultimarc boards, please look at the following utility developed by Travis, <a href='http://www.zumbrovalley.net/articles.php?catid=3'>Ipacutil</a> or use the Windows WinIpac v1 from <a href='http://www.ultimarc.com'>Ultimarc</a>
 
-#### 2013-era I-PAC 2 (USB d209:0301 / d209:0311)
+#### 2013-era I-PAC 2 (USB d209:0301)
 These boards (PS/2-style socket with USB via the Ultimarc cable, programmed by WinIPAC 2.00) use a
 vendor control-transfer protocol instead of the HID reports used by other pre-2015 boards. Use a
 normal pre-2015 I-PAC 2 configuration (`"version": 1`, `"product": "ipac2"`); umtool detects the
