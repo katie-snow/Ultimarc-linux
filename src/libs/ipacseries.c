@@ -542,11 +542,11 @@ convertIPAC (json_object *jobj)
     if (!strcasecmp(str, "ENTER"))
       retval = 0x5A;
     if (!strcasecmp(str, "KP ENTER"))
-      retval = 0x5A;
+      retval = 0xDA;
     if (!strcasecmp(str, "CTRL L"))
       retval = 0x14;
     if (!strcasecmp(str, "CTRL R"))
-      retval = 0x14;
+      retval = 0x94;
     if (!strcasecmp(str, ";"))
       retval = 0x4C;
     if (!strcasecmp(str, "'"))
@@ -564,7 +564,7 @@ convertIPAC (json_object *jobj)
     if (!strcasecmp(str, "/"))
       retval = 0x4A;
     if (!strcasecmp(str, "KP /"))
-      retval = 0x4A;
+      retval = 0xCA;
     if (!strcasecmp(str, "SHIFT R"))
       retval = 0x59;
     if (!strcasecmp(str, "PRNT SCRN"))
@@ -572,7 +572,7 @@ convertIPAC (json_object *jobj)
     if (!strcasecmp(str, "ALT L"))
       retval = 0x11;
     if (!strcasecmp(str, "ALT R"))
-      retval = 0x11;
+      retval = 0x91;
     if (!strcasecmp(str, "SPACE"))
       retval = 0x29;
     if (!strcasecmp(str, "CAPS"))
@@ -625,8 +625,6 @@ convertIPAC (json_object *jobj)
       retval = 0x7D;
     if (!strcasecmp(str, "KP 0"))
       retval = 0x70;
-    if (!strcasecmp(str, "KP /"))
-      retval = 0x4A;
     if (!strcasecmp(str, "KP *"))
       retval = 0x7C;
     if (!strcasecmp(str, "KP -"))
