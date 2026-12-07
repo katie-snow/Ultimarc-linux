@@ -1184,13 +1184,22 @@ void populateMacrosPosition (enum ipac_boards_t bid, json_object* macros, unsign
   int lkey = -1;
   int idx = -1;
   int pos = -1;
+  // For IPAC2 and JPAC boards offset value
   int idx2015 = 168;
 
   json_object *tmp = NULL;
 
   /* "macros" is optional in the configuration */
   if (macros == NULL)
+  {
     return;
+  }
+
+  if (bid == IPAC4_BOARD)
+  {
+    // Adjust the offset for the IPAC4 board 
+    idx2015 = 196;
+  }
 
   json_object_object_foreach(macros, key, macro)
   {
